@@ -569,9 +569,9 @@ function ownerUpload(pu,g,sb,aid){UP.files=[];UP.busy=false;UP.id=aid||"";UP.sta
  modal(`<h3>${pu==="assignment"?"Attach files to assignment":"Upload resources"}</h3><div class="formgrid">${sel("oG",["10","11","12"],g)}${sel("oS",Object.keys(SUBJECTS),sb)}${pu==="resource"?`<div class="field full"><label>Title</label><input id="oT" required></div><div class="field full"><label>Category</label><input id="oC" value="Learning Resource"></div>`:""}</div><div id="upDrop" class="filebox" style="text-align:center;padding:18px"><b>Drag up to 10 files here</b> or <label style="text-decoration:underline">choose files<input id="upIn" type="file" multiple hidden></label></div><div id="upList"></div><div id="upAll" class="small muted"></div><div class="actions"><button class="btn green" id="upGo" onclick="if(UP.extraFn().purpose==='resource'&&!UP.extraFn().title)return toast('Enter a title first.',true);upStart()">Upload</button></div>`);upWire()}
 resourceForm=function(g,sb){ownerUpload("resource",g,sb)};
 (function(){const _op=ownerPage,_lv=loadView;
- ownerPage=function(){return state.view==="classes"?clsCards():state.view==="classdetail"?clsDetail():_op()};
+ ownerPage=function(){return state.view==="classes"?clsCards():state.view==="classdetail"?clsDetail():state.view==="dashboard"?_op()+gradeHub():_op()};
  loadView=async function(){await _lv();try{if(state.role==="student")return;
-  if(state.view==="classes"){state.cls=ok(await api("getClassCards",{})).classes;render()}
+  if(state.view==="classes"||state.view==="dashboard"){state.cls=ok(await api("getClassCards",{})).classes;render()}
   else if(state.view==="classdetail"){state.cd=ok(await api("getClassDetail",state.clsSel));render()}}catch(e){toast(e.message,true)}}})();
 function clsOpen(g,sb){state.clsSel={grade:g,subject:sb};state.cd=null;go("classdetail")}
 function clsCards(){const c=state.cls;return `<div class="hero"><h2>Classes & Subjects</h2><p>Live figures from your Google Sheets</p><div class="owner-actions"><button class="btn light" onclick="loadView()">Refresh</button></div></div>`+(c?`<div class="grid">${c.map(x=>`<div class="col-4"><div class="card" style="cursor:pointer" onclick="clsOpen('${esc(x.grade)}','${esc(x.subject)}')"><div style="font-size:28px">${(SUBJECTS[x.subject]||{}).sym||"📘"}</div><h3 style="margin:6px 0 2px">Grade ${esc(x.grade)} ${esc(x.subject)}</h3><div class="stats">${stat("Students",x.students)}${stat("Assignments",x.assignments)}${stat("Pending",x.pending)}${stat("Lessons",x.lessons)}</div><p class="small muted" style="margin:8px 0 0">${x.modules} module(s) • tap to manage</p></div></div>`).join("")}</div>`:'<div class="card">Loading…</div>')}
@@ -588,5 +588,37 @@ function clsDetail(){const d=state.cd,sel=state.clsSel||{};const back=`<button c
  <h3 class="section-title">Lessons & modules</h3>${T(["Module","Lessons"],d.modules.map(m=>`<tr><td>${esc(m.title)}</td><td>${m.lessons}</td></tr>`).join(""))}
  <h3 class="section-title">Learning resources</h3>${T(["Title","Category","Uploaded"],d.resources.map(r=>`<tr><td><a target="_blank" rel="noopener" href="${esc(r.fileUrl)}">${esc(r.title)}</a></td><td>${esc(r.category)}</td><td>${esc(dt(r.uploadedAt))}</td></tr>`).join(""))}
  <h3 class="section-title">Class announcements</h3>${T(["Title","Message","Date"],d.announcements.map(a=>`<tr><td>${esc(a.title)}</td><td>${esc(String(a.message).slice(0,120))}</td><td>${esc(dt(a.publishedAt))}</td></tr>`).join(""))}`}
+</script>
+
+<style>
+.gh-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:22px 0 10px}
+.gh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.gh-card{position:relative;overflow:hidden;border-radius:20px;padding:18px;color:#fff;cursor:pointer;animation:ghUp .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s);transition:transform .25s,box-shadow .25s}
+.gh-card:hover,.gh-card:active{transform:translateY(-6px) scale(1.02);box-shadow:0 18px 36px rgba(15,23,42,.35)}
+.gh-card::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.25) 50%,transparent 70%);transform:translateX(-120%);animation:ghShine 5s infinite;animation-delay:var(--d,0s);pointer-events:none}
+.gh-card::before{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.14)}
+.gh-math{background:linear-gradient(135deg,#1e3a8a,#2563eb 55%,#38bdf8)}
+.gh-phy{background:linear-gradient(135deg,#4c1d95,#7c3aed 55%,#f472b6)}
+.gh-oth{background:linear-gradient(135deg,#065f46,#059669 55%,#6ee7b7)}
+.gh-ic{font-size:34px;display:inline-block;animation:ghFloat 3s ease-in-out infinite}
+.gh-top{display:flex;justify-content:space-between;align-items:center}
+.gh-num{font-size:40px;font-weight:800;line-height:1.1;margin:8px 0 0}
+.gh-lbl{font-size:12px;opacity:.9;letter-spacing:.04em;text-transform:uppercase}
+.gh-mini{display:flex;gap:14px;margin-top:12px;font-size:12px}.gh-mini b{display:block;font-size:17px}
+.gh-go{margin-top:12px;display:inline-block;background:rgba(255,255,255,.2);padding:7px 12px;border-radius:999px;font-size:13px;font-weight:600}
+@keyframes ghUp{from{opacity:0;transform:translateY(26px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes ghShine{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+@keyframes ghFloat{50%{transform:translateY(-6px) rotate(8deg)}}
+@media (prefers-reduced-motion:reduce){.gh-card,.gh-card::after,.gh-ic{animation:none}}
+</style>
+<script>
+/* ===== Dashboard: animated Grade → Subject class picker ===== */
+function gradeHub(){const c=state.cls,head='<h3 class="section-title">Choose a class and subject</h3>';
+ if(!c)return head+'<div class="gh-grid">'+[1,2,3].map(()=>'<div class="gh-card gh-oth" style="min-height:150px;opacity:.35;animation:none"></div>').join("")+'</div>';
+ const gs=[...new Set(c.map(x=>x.grade))].sort((a,b)=>a-b);
+ return head+gs.map((g,gi)=>{const L=c.filter(x=>x.grade===g);
+  return `<div class="gh-title"><h3 style="margin:0">Grade ${esc(g)}</h3><span class="pill"><b data-count="${L[0].students}">0</b> total students</span></div><div class="gh-grid">${L.map((x,i)=>`<div class="gh-card ${x.subject==="Mathematics"?"gh-math":x.subject==="Physics"?"gh-phy":"gh-oth"}" style="--d:${((gi*2+i)*.09).toFixed(2)}s" onclick="clsOpen('${esc(x.grade)}','${esc(x.subject)}')"><div class="gh-top"><div><div class="gh-lbl">Grade ${esc(x.grade)}</div><b style="font-size:20px">${esc(x.subject)}</b></div><span class="gh-ic">${(SUBJECTS[x.subject]||{}).sym||"📘"}</span></div><div class="gh-num" data-count="${x.students}">0</div><div class="gh-lbl">Total students</div><div class="gh-mini"><span><b>${x.assignments}</b>Assignments</span><span><b>${x.pending}</b>Pending</span><span><b>${x.lessons}</b>Lessons</span></div><span class="gh-go">Enter class →</span></div>`).join("")}</div>`}).join("")}
+function hubAnimate(){document.querySelectorAll("[data-count]").forEach(el=>{if(el.dataset.done)return;el.dataset.done=1;const n=+el.dataset.count,t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/900);el.textContent=Math.round(n*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(t0)})}
+(function(){const _r=render;render=function(){const x=_r.apply(this,arguments);try{hubAnimate()}catch(e){}return x}})();
 </script>
 </body></html>

@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -355,7 +354,7 @@ async function resetPassword(e,token,studentId){e.preventDefault();if(newpw.valu
     return `<div class="hero greet teacher-card student-hero">${studentOrb(p,"lg")}<div style="flex:1;min-width:0"><div class="eyebrow">${hello()}</div><h2>${esc(first)}, here's your day</h2><div class="small muted">${esc(p.school||"")} • ${esc(gradeLabel(p.grade))} ${esc(p.section||"")} • ID ${esc(p.studentId||"")}</div></div></div>
     ${nextCard}<div class="grid" style="margin-top:14px"><div class="col-6">${cont}</div><div class="col-6">${prog}</div></div>
     <h3 class="section-title">Subjects</h3><div class="grid">${subjectCard("Mathematics")}${subjectCard("Physics")}</div>
-    <h3 class="section-title">Quick access</h3><div class="quick"><button onclick="go('assignments')"><span>📝</span>Assignments</button><button onclick="go('resources')"><span>📚</span>Resources</button><button onclick="go('grades')"><span>🏅</span>Grades</button><button onclick="go('announcements')"><span>📣</span>Announcements</button><button onclick="go('feedback')"><span>💬</span>Message</button></div>
+    <h3 class="section-title">Quick access</h3><div class="quick"><button onclick="go('assignments')"><span>📝</span>Assignments</button><button onclick="go('resources')"><span>📚</span>Resources</button><button onclick="go('grades')"><span>🏅</span>Grades</button><button onclick="go('announcements')"><span>📣</span>Announcements</button><button onclick="go('classes')"><span>🏫</span>Classes</button><button onclick="go('feedback')"><span>💬</span>Message</button></div>
     <div class="grid" style="margin-top:18px"><div class="col-8"><div class="card"><h3>To do (${pend.length})</h3>${assignmentList(pend.slice(0,4),true)}</div></div><div class="col-4"><div class="card"><h3>Latest grades</h3>${gradeList(G)}</div></div></div>`;
   };
   const _login=renderLogin;
@@ -517,5 +516,77 @@ async function ownerPwSave(e){e.preventDefault();try{ok(await api("changeOwnerPa
 function checkOwnerResetHash(){const h=location.hash;if(h.indexOf("#ownerreset=")!==0)return;const tk=h.slice(12).replace(/[^\w-]/g,"");modal(`<h3>Set owner password</h3><form onsubmit="ownerResetSave(event,'${tk}')"><div class="field"><label>New password (8+ characters)</label><input id="orNew" type="password" minlength="8" required></div><div class="field"><label>Confirm password</label><input id="orCf" type="password" minlength="8" required></div><button class="btn">Save password</button></form>`)}
 async function ownerResetSave(e,tk){e.preventDefault();try{ok(await api("resetOwnerPassword",{token:tk,password:orNew.value,confirmPassword:orCf.value},false));toast("Password saved. Log in now.");setTimeout(()=>{location.hash="#owner";location.reload()},1200)}catch(x){toast(x.message,true)}}
 window.addEventListener("hashchange",checkOwnerResetHash);setTimeout(checkOwnerResetHash,500);
+</script>
+
+<script>
+/* ===== PHASE 3: multi-file resumable uploads straight to Google Drive ===== */
+const UP={files:[],id:null,busy:false};
+const upKey=f=>[f.name,f.size,f.lastModified].join("|");
+const upSz=n=>n>=1073741824?(n/1073741824).toFixed(2)+" GB":n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+function upAdd(list){for(const f of list){if(UP.files.some(x=>upKey(x.f)===upKey(f)))continue;
+ if(UP.files.length>=10){toast("Maximum 10 files per upload.",true);break}
+ if(!f.size){toast(f.name+" is empty.",true);continue}
+ if(f.size>5*1024**4){toast(f.name+" is larger than Google Drive's 5 TB file limit.",true);continue}
+ UP.files.push({f,st:"ready",pct:0,msg:""})}upRender()}
+function upRender(){const L=document.getElementById("upList");if(!L)return;
+ L.innerHTML=UP.files.map((x,i)=>{const f=x.f,im=f.type.startsWith("image/")&&f.size<15*1048576;
+ return `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)">${im?`<img src="${URL.createObjectURL(f)}" style="width:44px;height:44px;object-fit:cover;border-radius:8px">`:`<div class="pill">${f.type.startsWith("video/")?"VIDEO":f.type.startsWith("audio/")?"AUDIO":"FILE"}</div>`}<div style="flex:1;min-width:0"><div class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}</div><div class="small muted">${upSz(f.size)} • ${x.st==="done"?"✅ Uploaded":x.st==="error"?"⚠ "+esc(x.msg):x.st==="up"?x.pct+"%":"Ready"}</div>${x.st==="up"||x.st==="done"?`<div style="height:6px;background:#e8eef5;border-radius:6px;margin-top:4px"><div style="height:6px;width:${x.pct}%;background:#16a34a;border-radius:6px"></div></div>`:""}</div>${x.st==="error"?`<button class="btn light" style="padding:6px 9px" onclick="upStart()">↻ Retry</button>`:""}${x.st!=="up"&&x.st!=="done"?`<button class="btn danger" style="padding:6px 9px" onclick="UP.files.splice(${i},1);upRender()">✕</button>`:""}</div>`}).join("");
+ const tot=UP.files.reduce((a,x)=>a+x.f.size,0)||1,dn=UP.files.reduce((a,x)=>a+x.f.size*(x.pct/100),0);
+ document.getElementById("upAll").textContent=UP.files.length?`${UP.files.length}/10 files • ${upSz(tot)} • overall ${Math.round(dn*100/tot)}%`:""}
+function upPut(url,blob,a,b,total,x){return new Promise((res,rej)=>{const r=new XMLHttpRequest();r.open("PUT",url);
+ r.setRequestHeader("Content-Range",`bytes ${a}-${b-1}/${total}`);
+ r.upload.onprogress=e=>{x.pct=Math.min(99,Math.round((a+e.loaded)*100/total));upRender()};
+ r.onload=()=>(r.status===200||r.status===201||r.status===308)?res():rej(new Error("HTTP "+r.status));
+ r.onerror=()=>rej(new Error("Connection lost"));r.send(blob)})}
+async function upOne(x){const f=x.f;x.st="up";x.pct=0;upRender();
+ const s=ok(await api(UP.start||"startFileUpload",{...(UP.extraFn?UP.extraFn():{}),assignmentId:UP.id,fileName:f.name,mimeType:f.type||"application/octet-stream",size:f.size,fileKey:upKey(f)}));
+ if(!s.done){let off=0;while(off<f.size){const end=Math.min(off+s.chunkSize,f.size);
+  for(let t=0;;t++){try{await upPut(s.sessionUrl,f.slice(off,end),off,end,f.size,x);break}
+   catch(e){if(t>=5)throw e;while(!navigator.onLine)await new Promise(r=>setTimeout(r,1500));await new Promise(r=>setTimeout(r,1000*(t+1)))}}
+  off=end;x.pct=Math.min(99,Math.round(off*100/f.size));upRender()}}
+ ok(await api(UP.fin||"finishFileUpload",{fileId:s.fileId,fileName:f.name,mimeType:f.type||"application/octet-stream",size:f.size,...(UP.extraFn?UP.extraFn():{})}));x.st="done";x.pct=100;upRender()}
+async function upStart(){if(UP.busy||!UP.files.length)return;UP.busy=true;const b=document.getElementById("upGo");if(b)b.disabled=true;
+ for(const x of UP.files){if(x.st==="done")continue;try{await upOne(x)}catch(e){x.st="error";x.msg=e.message+" — tap Retry";upRender()}}
+ UP.busy=false;if(b)b.disabled=false;
+ if(UP.files.every(x=>x.st==="done")){toast("All files uploaded and submitted ✔");closeModal();loadView()}else toast("Some files failed. Your files are still here — tap Retry.",true)}
+submitForm=function(id){UP.files=[];UP.id=id;UP.busy=false;UP.start=UP.fin=UP.extraFn=null;
+ modal(`<h3>Submit Assignment</h3><p class="small muted">Up to 10 files at once: documents, photos, audio or video. Files go in small pieces straight to Google Drive, so a weak connection retries automatically. Real limits: 5 TB per file and your Google storage space.</p><div id="upDrop" class="filebox" style="text-align:center;padding:18px"><b>Drag files here</b> or <label style="text-decoration:underline">choose files<input id="upIn" type="file" multiple hidden></label></div><div id="upList"></div><div id="upAll" class="small muted"></div><div class="actions"><button class="btn green" id="upGo" onclick="upStart()">Upload & Submit</button><button class="btn light" onclick="myFiles('${esc(id)}')">My submitted files</button></div>`);
+ const d=document.getElementById("upDrop");document.getElementById("upIn").onchange=e=>{upAdd(e.target.files);e.target.value=""};
+ d.ondragover=e=>{e.preventDefault()};d.ondrop=e=>{e.preventDefault();upAdd(e.dataTransfer.files)}};
+async function openFile(id,dl){try{const r=ok(await api("getFileLink",{fileId:id}));window.open(dl?r.downloadUrl:r.viewUrl,"_blank")}catch(e){toast(e.message,true)}}
+function fileList(fs){return fs.length?fs.map(f=>`<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:0"><div class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.fileName)}</div><div class="small muted">${upSz(f.sizeBytes)} • ${esc(dt(f.uploadedAt))}${f.studentId?" • "+esc(f.studentId):""}</div></div><button class="btn light" style="padding:6px 9px" onclick="openFile('${f.fileId}',false)">View</button><button class="btn light" style="padding:6px 9px" onclick="openFile('${f.fileId}',true)">Download</button></div>`).join(""):'<div class="empty">No files yet.</div>'}
+async function myFiles(aid){try{modal("<h3>My submitted files</h3>"+fileList(ok(await api("getSubmissionFiles",{assignmentId:aid})).files))}catch(e){toast(e.message,true)}}
+async function ownerFiles(sid){try{modal("<h3>Submission files</h3>"+fileList(ok(await api("getSubmissionFiles",{submissionId:sid})).files))}catch(e){toast(e.message,true)}}
+(function(){const _sb=sbRows;sbRows=function(){return _sb().replace(/<tr[\s\S]*?<\/tr>/g,r=>{const m=r.match(/SUB-[\w-]+/);return m?r.replace(/<\/td>\s*<\/tr>$/,`<button class="btn light" style="padding:6px 9px;margin-left:6px" onclick="ownerFiles('${m[0]}')">📎 Files</button></td></tr>`):r})}})();
+</script>
+
+<script>
+/* ===== PHASE 4: Classes & Subjects dashboard + owner multi-file uploads ===== */
+function upWire(){const d=$("#upDrop");$("#upIn").onchange=e=>{upAdd(e.target.files);e.target.value=""};d.ondragover=e=>e.preventDefault();d.ondrop=e=>{e.preventDefault();upAdd(e.dataTransfer.files)}}
+function ownerUpload(pu,g,sb,aid){UP.files=[];UP.busy=false;UP.id=aid||"";UP.start="startOwnerUpload";UP.fin="finishOwnerUpload";
+ UP.extraFn=()=>({purpose:pu,grade:$("#oG").value,subject:$("#oS").value,title:($("#oT")?$("#oT").value:"").trim(),category:$("#oC")?$("#oC").value:"",multi:UP.files.length>1});
+ const sel=(id,l,v)=>`<div class="field"><label>${id==="oG"?"Grade":"Subject"}</label><select id="${id}">${l.map(x=>`<option ${String(v)===x?"selected":""}>${x}</option>`).join("")}</select></div>`;
+ modal(`<h3>${pu==="assignment"?"Attach files to assignment":"Upload resources"}</h3><div class="formgrid">${sel("oG",["10","11","12"],g)}${sel("oS",Object.keys(SUBJECTS),sb)}${pu==="resource"?`<div class="field full"><label>Title</label><input id="oT" required></div><div class="field full"><label>Category</label><input id="oC" value="Learning Resource"></div>`:""}</div><div id="upDrop" class="filebox" style="text-align:center;padding:18px"><b>Drag up to 10 files here</b> or <label style="text-decoration:underline">choose files<input id="upIn" type="file" multiple hidden></label></div><div id="upList"></div><div id="upAll" class="small muted"></div><div class="actions"><button class="btn green" id="upGo" onclick="if(UP.extraFn().purpose==='resource'&&!UP.extraFn().title)return toast('Enter a title first.',true);upStart()">Upload</button></div>`);upWire()}
+resourceForm=function(g,sb){ownerUpload("resource",g,sb)};
+(function(){const _op=ownerPage,_lv=loadView;
+ ownerPage=function(){return state.view==="classes"?clsCards():state.view==="classdetail"?clsDetail():_op()};
+ loadView=async function(){await _lv();try{if(state.role==="student")return;
+  if(state.view==="classes"){state.cls=ok(await api("getClassCards",{})).classes;render()}
+  else if(state.view==="classdetail"){state.cd=ok(await api("getClassDetail",state.clsSel));render()}}catch(e){toast(e.message,true)}}})();
+function clsOpen(g,sb){state.clsSel={grade:g,subject:sb};state.cd=null;go("classdetail")}
+function clsCards(){const c=state.cls;return `<div class="hero"><h2>Classes & Subjects</h2><p>Live figures from your Google Sheets</p><div class="owner-actions"><button class="btn light" onclick="loadView()">Refresh</button></div></div>`+(c?`<div class="grid">${c.map(x=>`<div class="col-4"><div class="card" style="cursor:pointer" onclick="clsOpen('${esc(x.grade)}','${esc(x.subject)}')"><div style="font-size:28px">${(SUBJECTS[x.subject]||{}).sym||"📘"}</div><h3 style="margin:6px 0 2px">Grade ${esc(x.grade)} ${esc(x.subject)}</h3><div class="stats">${stat("Students",x.students)}${stat("Assignments",x.assignments)}${stat("Pending",x.pending)}${stat("Lessons",x.lessons)}</div><p class="small muted" style="margin:8px 0 0">${x.modules} module(s) • tap to manage</p></div></div>`).join("")}</div>`:'<div class="card">Loading…</div>')}
+function clsFilter(){const q=$("#clsQ").value.toLowerCase();document.querySelectorAll("#clsStu tr").forEach(r=>r.style.display=r.textContent.toLowerCase().includes(q)?"":"none")}
+function clsDetail(){const d=state.cd,sel=state.clsSel||{};const back=`<button class="btn light" onclick="go('classes')">← All classes</button>`;
+ if(!d)return `<div class="hero"><h2>Grade ${esc(sel.grade)} ${esc(sel.subject)}</h2></div>${back}<div class="card">Loading…</div>`;
+ const S=d.stats,T=(h,rows)=>`<div class="card"><div class="tablewrap"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${rows||`<tr><td colspan="${h.length}" class="muted">Nothing yet.</td></tr>`}</tbody></table></div></div>`;
+ const aName=id=>(d.assignments.find(a=>String(a.assignmentId)===String(id))||{}).title||id;
+ return `<div class="hero"><h2>Grade ${esc(d.grade)} ${esc(d.subject)}</h2><p>${S.students} students • ${S.assignments} assignments • ${S.pending} waiting to be graded</p><div class="owner-actions">${back}<button class="btn" onclick="ownerUpload('resource','${esc(d.grade)}','${esc(d.subject)}')">⬆ Upload files</button></div></div>
+ <h3 class="section-title">Academic performance</h3><div class="card"><div class="stats">${stat("Average score",S.averagePercent+"%")}${stat("Graded",S.graded)}${stat("Submissions",S.submissions)}${stat("Submission rate",S.submissionRate+"%")}</div></div>
+ <h3 class="section-title">Students</h3><div class="card"><input id="clsQ" placeholder="Search students in this class…" oninput="clsFilter()" style="width:100%"></div>${T(["Student","ID","School","Class","Status"],"").replace('<tbody>','<tbody id="clsStu">'+d.students.map(x=>`<tr><td>${esc(x.fullName)}</td><td>${esc(x.studentId)}</td><td>${esc(x.school)}</td><td>${esc(x.section)}</td><td>${esc(x.status)}</td></tr>`).join("")).replace(/<tr><td colspan="5" class="muted">Nothing yet.<\/td><\/tr>/,d.students.length?"":'<tr><td colspan="5" class="muted">No students yet.</td></tr>')}
+ <h3 class="section-title">Assignments</h3>${T(["Title","Due","Max","Files"],d.assignments.map(a=>`<tr><td>${esc(a.title)}</td><td>${esc(a.dueDate||"—")}</td><td>${esc(a.maxScore)}</td><td><button class="btn light" style="padding:6px 9px" onclick="ownerUpload('assignment','${esc(d.grade)}','${esc(d.subject)}','${esc(a.assignmentId)}')">📎 Attach</button></td></tr>`).join(""))}
+ <h3 class="section-title">Submissions, grading & feedback</h3>${T(["Student","Assignment","Submitted","Score","Actions"],d.submissions.map(x=>`<tr><td>${esc(x.studentName)}</td><td>${esc(aName(x.assignmentId))}</td><td>${esc(dt(x.submittedAt))}<br><span class="small muted">${esc(x.status)}</span></td><td>${x.grade?esc(x.grade.score)+"/"+esc(x.grade.maxScore):"—"}</td><td><button class="btn light" style="padding:6px 9px" onclick="ownerFiles('${esc(x.submissionId)}')">📎 Files</button> <button class="btn" style="padding:6px 9px" onclick="gradeForm('${esc(x.submissionId)}')">Grade</button></td></tr>`).join(""))}
+ <h3 class="section-title">Lessons & modules</h3>${T(["Module","Lessons"],d.modules.map(m=>`<tr><td>${esc(m.title)}</td><td>${m.lessons}</td></tr>`).join(""))}
+ <h3 class="section-title">Learning resources</h3>${T(["Title","Category","Uploaded"],d.resources.map(r=>`<tr><td><a target="_blank" rel="noopener" href="${esc(r.fileUrl)}">${esc(r.title)}</a></td><td>${esc(r.category)}</td><td>${esc(dt(r.uploadedAt))}</td></tr>`).join(""))}
+ <h3 class="section-title">Class announcements</h3>${T(["Title","Message","Date"],d.announcements.map(a=>`<tr><td>${esc(a.title)}</td><td>${esc(String(a.message).slice(0,120))}</td><td>${esc(dt(a.publishedAt))}</td></tr>`).join(""))}`}
 </script>
 </body></html>

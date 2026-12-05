@@ -621,4 +621,53 @@ function gradeHub(){const c=state.cls,head='<h3 class="section-title">Choose a c
 function hubAnimate(){document.querySelectorAll("[data-count]").forEach(el=>{if(el.dataset.done)return;el.dataset.done=1;const n=+el.dataset.count,t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/900);el.textContent=Math.round(n*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(t0)})}
 (function(){const _r=render;render=function(){const x=_r.apply(this,arguments);try{hubAnimate()}catch(e){}return x}})();
 </script>
+  <script>
+/* ===== VOICE NOTE FIX (paste just above the final </body>) =====
+   1) Records, then converts to a small WAV so the length is always known (no 00:00).
+   2) Fixes playback: Google Drive "view" links become playable audio links, with a fallback link.
+   3) Rejects empty / too-short recordings instead of sending a blank note. */
+(function(){
+ var RATE=12000, MAXS=180;
+ function wavFromBuffer(buf){var d=buf.getChannelData(0),n=d.length,ab=new ArrayBuffer(44+n*2),v=new DataView(ab);
+  function w(o,s){for(var i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))}
+  w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,RATE,true);v.setUint32(28,RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
+  for(var i=0;i<n;i++){var s=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
+  return new Blob([ab],{type:"audio/wav"})}
+ async function toWav(blob){var AC=window.AudioContext||window.webkitAudioContext,ctx=new AC();
+  try{var ab=await blob.arrayBuffer();
+   var dec=await new Promise(function(res,rej){var p=ctx.decodeAudioData(ab,res,rej);if(p&&p.catch)p.catch(rej)});
+   var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext,off=new OC(1,Math.max(1,Math.ceil(dec.duration*RATE)),RATE);
+   var src=off.createBufferSource();src.buffer=dec;src.connect(off.destination);src.start();
+   var out=await new Promise(function(res,rej){var p=off.startRendering();if(p&&p.then)p.then(res,rej);else off.oncomplete=function(e){res(e.renderedBuffer)}});
+   return{blob:wavFromBuffer(out),dur:dec.duration}}
+  finally{try{ctx.close()}catch(e){}}}
+ var rec=null,chunks=[],tm=null,t0=0;
+ window.recToggle=async function(btn){var info=document.getElementById("recInfo");
+  if(rec&&rec.state==="recording"){rec.stop();return}
+  try{var st=await navigator.mediaDevices.getUserMedia({audio:true}),mt="";
+   ["audio/webm;codecs=opus","audio/webm","audio/mp4"].some(function(t){if(window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t)){mt=t;return true}});
+   rec=mt?new MediaRecorder(st,{mimeType:mt}):new MediaRecorder(st);chunks=[];t0=Date.now();window.recData=null;
+   rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+   rec.onstop=async function(){clearInterval(tm);st.getTracks().forEach(function(x){x.stop()});
+    var secs=(Date.now()-t0)/1000;
+    if(!chunks.length||secs<1){window.recData=null;btn.textContent="🎤 Voice note";if(info)info.textContent="That recording was empty or too short. Please try again.";return}
+    if(info)info.textContent="Preparing voice note…";
+    var raw=new Blob(chunks,{type:(rec.mimeType||"audio/webm").split(";")[0]}),out=raw;
+    try{out=(await toWav(raw)).blob}catch(e){}
+    var fr=new FileReader();fr.onload=function(){window.recData=fr.result;
+     if(info)info.innerHTML='✅ Voice note ready ('+Math.round(out.size/1024)+' KB) <audio controls preload="metadata" src="'+fr.result+'" style="vertical-align:middle;height:32px"></audio>';
+     btn.textContent="🎤 Re-record"};fr.readAsDataURL(out)};
+   rec.start(1000);btn.textContent="⏹ Stop";
+   tm=setInterval(function(){var s=Math.round((Date.now()-t0)/1000);if(info)info.textContent="● Recording… "+s+"s (tap Stop to finish)";if(s>=MAXS&&rec&&rec.state==="recording")rec.stop()},500)
+  }catch(e){toast("Microphone not available: "+e.message,true)}};
+ function dId(u){var m=String(u||"").match(/\/d\/([-\w]{20,})/)||String(u||"").match(/[?&]id=([-\w]{20,})/);return m?m[1]:""}
+ function fixAudio(a){if(a.dataset.fx)return;a.dataset.fx=1;var o=a.getAttribute("src")||"",id=dId(o);
+  if(id&&/drive\.google\.com/.test(o)&&o.indexOf("export=download")<0)a.src="https://drive.google.com/uc?export=download&id="+id;
+  a.preload="metadata";
+  a.addEventListener("loadedmetadata",function(){if(a.duration===Infinity){a.currentTime=1e101;a.addEventListener("timeupdate",function f(){a.removeEventListener("timeupdate",f);a.currentTime=0})}});
+  a.addEventListener("error",function(){if(a.parentNode&&a.parentNode.querySelector("[data-vnl]"))return;var l=document.createElement("a");l.dataset.vnl=1;l.href=id?"https://drive.google.com/file/d/"+id+"/view":o;l.target="_blank";l.rel="noopener";l.className="small";l.style.display="block";l.textContent="Can't play here? Open voice note ▶";a.insertAdjacentElement("afterend",l)})}
+ function scan(){document.querySelectorAll("audio").forEach(fixAudio)}
+ new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});scan();
+})();
+</script>
 </body></html>

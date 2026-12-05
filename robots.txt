@@ -1,0 +1,7 @@
+# NOTE: search engines only read robots.txt at the ROOT of a host (e.g. https://yourdomain.com/robots.txt).
+# On a GitHub Pages project path (/Classes.url/) it is ignored. Keep it for when you move to a custom domain.
+User-agent: *
+Allow: /
+# app.html is NOT blocked on purpose: it carries a noindex tag, and Google must be able to crawl the page to see it.
+
+Sitemap: https://bhfthomas2003-jpg.github.io/Classes.url/sitemap.xml
